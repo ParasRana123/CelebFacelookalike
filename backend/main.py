@@ -12,73 +12,168 @@ from sklearn.metrics.pairwise import cosine_similarity
 from werkzeug.utils import secure_filename
 import shutil
 import re
-
 import gdown
 
-if not os.path.exists("embedding.pkl"):
+
+# ============================================================
+# PATH CONFIGURATION
+# ============================================================
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_DIR = os.path.dirname(BASE_DIR)
+DATA_DIR = os.path.join(PROJECT_DIR, "data")
+
+EMBEDDING_PATH = os.path.join(BASE_DIR, "embedding.pkl")
+FILENAMES_PATH = os.path.join(BASE_DIR, "filenames.pkl")
+
+STATIC_DIR = os.path.join(BASE_DIR, "static")
+UPLOAD_FOLDER = os.path.join(STATIC_DIR, "uploads")
+MATCH_FOLDER = os.path.join(STATIC_DIR, "matches")
+
+BACKEND_URL = "http://127.0.0.1:5000"
+
+
+# ============================================================
+# DOWNLOAD REQUIRED FILES
+# ============================================================
+
+if not os.path.exists(EMBEDDING_PATH):
     gdown.download(
         "https://drive.google.com/uc?id=1YAR1DOUCF7BTkhrrDjRbWRVgDXJdg5AB",
-        "embedding.pkl",
+        EMBEDDING_PATH,
         quiet=False
     )
 
-if not os.path.exists("filenames.pkl"):
+if not os.path.exists(FILENAMES_PATH):
     gdown.download(
         "https://drive.google.com/uc?id=1SyTGMYqfWm5eKKIoLBO9kfDNCUh__U4v",
-        "filenames.pkl",
+        FILENAMES_PATH,
         quiet=False
     )
 
-app = Flask(__name__)
+
+# ============================================================
+# FLASK CONFIGURATION
+# ============================================================
+
+app = Flask(
+    __name__,
+    static_folder=STATIC_DIR,
+    static_url_path="/static"
+)
+
 CORS(app)
 
-app.config['UPLOAD_FOLDER'] = os.path.join('static', 'uploads')
-app.config['MATCH_FOLDER'] = os.path.join('static', 'matches')
+app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
+app.config["MATCH_FOLDER"] = MATCH_FOLDER
 
-os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
-os.makedirs(app.config['MATCH_FOLDER'], exist_ok=True)
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+os.makedirs(MATCH_FOLDER, exist_ok=True)
+
+
+# ============================================================
+# LOAD MODELS AND DATA
+# ============================================================
 
 detector = MTCNN()
 
 model = VGGFace(
-    model='resnet50',
+    model="resnet50",
     include_top=False,
     input_shape=(224, 224, 3),
-    pooling='avg'
+    pooling="avg"
 )
 
-# Load embeddings
-with open('embedding.pkl', 'rb') as f:
+with open(EMBEDDING_PATH, "rb") as f:
     feature_list = pickle.load(f)
 
-with open('filenames.pkl', 'rb') as f:
+with open(FILENAMES_PATH, "rb") as f:
     filenames = pickle.load(f)
 
+
+# ============================================================
+# RESOLVE IMAGE PATH
+# ============================================================
+
+def resolve_image_path(image_path):
+    if not image_path:
+        raise ValueError("Empty image path received.")
+
+    image_path = str(image_path).replace("\\", "/")
+
+    if os.path.isabs(image_path):
+        return os.path.normpath(image_path)
+
+    return os.path.normpath(
+        os.path.join(PROJECT_DIR, image_path)
+    )
+
+
+# ============================================================
+# EXTRACT FACE FEATURES
+# ============================================================
 
 def extract_features(img_path):
     img = cv2.imread(img_path)
 
+    if img is None:
+        raise ValueError(
+            f"Unable to read image: {img_path}"
+        )
+
     results = detector.detect_faces(img)
 
     if not results:
-        raise ValueError("No face detected")
+        raise ValueError(
+            "No face detected in the uploaded image."
+        )
 
-    x, y, width, height = results[0]['box']
+    x, y, width, height = results[0]["box"]
 
-    face = img[y:y + height, x:x + width]
+    x = max(0, x)
+    y = max(0, y)
 
-    image = Image.fromarray(face).resize((224, 224))
+    face = img[
+        y:y + height,
+        x:x + width
+    ]
 
-    face_array = np.asarray(image).astype('float64')
+    if face.size == 0:
+        raise ValueError(
+            "Unable to crop detected face."
+        )
 
-    expanded_img = np.expand_dims(face_array, axis=0)
+    face = cv2.cvtColor(
+        face,
+        cv2.COLOR_BGR2RGB
+    )
 
-    preprocessed_img = preprocess_input(expanded_img)
+    image = Image.fromarray(face).resize(
+        (224, 224)
+    )
 
-    result = model.predict(preprocessed_img).flatten()
+    face_array = np.asarray(
+        image
+    ).astype("float64")
 
-    return result
+    expanded_img = np.expand_dims(
+        face_array,
+        axis=0
+    )
 
+    preprocessed_img = preprocess_input(
+        expanded_img
+    )
+
+    return model.predict(
+        preprocessed_img,
+        verbose=0
+    ).flatten()
+
+
+# ============================================================
+# FIND TOP MATCHES
+# ============================================================
 
 def recommend(features, top_n=5):
     similarity = [
@@ -89,107 +184,154 @@ def recommend(features, top_n=5):
         for f in feature_list
     ]
 
-    sorted_indices = np.argsort(similarity)[::-1]
+    sorted_indices = np.argsort(
+        similarity
+    )[::-1]
 
     seen_names = set()
-
     unique_indices = []
     unique_scores = []
 
     for idx in sorted_indices:
+        stored_path = str(
+            filenames[idx]
+        ).replace("\\", "/")
 
-        matched_path = filenames[idx].replace("\\", "/")
+        matched_filename = os.path.basename(
+            stored_path
+        )
 
-        matched_filename = os.path.basename(matched_path)
+        name = os.path.splitext(
+            matched_filename
+        )[0]
 
-        name = os.path.splitext(matched_filename)[0]
+        name = re.sub(
+            r"[\._]?\d+$",
+            "",
+            name
+        )
 
-        name = re.sub(r'[\._]?\d+$', '', name)\
-            .replace('_', ' ')\
-            .strip()\
+        normalized_name = (
+            name
+            .replace("_", " ")
+            .strip()
             .lower()
+        )
 
-        if name not in seen_names:
-            seen_names.add(name)
+        if normalized_name not in seen_names:
+            seen_names.add(normalized_name)
             unique_indices.append(idx)
             unique_scores.append(similarity[idx])
 
-        if len(unique_indices) == top_n:
+        if len(unique_indices) >= top_n:
             break
 
     return unique_indices, unique_scores
 
 
-@app.route('/recognize', methods=['POST'])
+# ============================================================
+# RECOGNIZE API
+# ============================================================
+
+@app.route("/recognize", methods=["POST"])
 def recognize():
 
-    if 'image' not in request.files:
+    if "image" not in request.files:
         return jsonify({
             "error": "No file uploaded"
         }), 400
 
-    file = request.files['image']
+    file = request.files["image"]
 
-    if file.filename == '':
+    if file.filename == "":
         return jsonify({
             "error": "No file selected"
         }), 400
 
-    filename = secure_filename(file.filename)
+    filename = secure_filename(
+        file.filename
+    )
 
     upload_path = os.path.join(
-        app.config['UPLOAD_FOLDER'],
+        UPLOAD_FOLDER,
         filename
     )
 
     file.save(upload_path)
 
     try:
-        features = extract_features(upload_path)
+        features = extract_features(
+            upload_path
+        )
 
-        indices, scores = recommend(features)
+        indices, scores = recommend(
+            features,
+            top_n=5
+        )
 
         match_results = []
 
-        for idx, score in zip(indices, scores):
+        for idx, score in zip(
+            indices,
+            scores
+        ):
+            matched_path = resolve_image_path(
+                filenames[idx]
+            )
 
-            matched_path = filenames[idx].replace("\\", "/")
+            if not os.path.isfile(
+                matched_path
+            ):
+                continue
 
-            matched_filename = os.path.basename(matched_path)
+            matched_filename = os.path.basename(
+                matched_path
+            )
 
             match_dest_path = os.path.join(
-                app.config['MATCH_FOLDER'],
+                MATCH_FOLDER,
                 matched_filename
             )
 
-            if not os.path.exists(match_dest_path):
-                shutil.copy(matched_path, match_dest_path)
+            shutil.copy2(
+                matched_path,
+                match_dest_path
+            )
 
             predicted_actor = os.path.splitext(
                 matched_filename
             )[0]
 
             predicted_actor = re.sub(
-                r'[\._]?\d+$',
-                '',
+                r"[\._]?\d+$",
+                "",
                 predicted_actor
             )
 
             predicted_actor = predicted_actor.replace(
-                '_',
-                ' '
+                "_",
+                " "
             )
 
-            similarity = round(score * 100, 2)
-
             match_results.append({
-                "image": f"http://127.0.0.1:5000/static/matches/{matched_filename}",
+                "image": (
+                    f"{BACKEND_URL}"
+                    f"/static/matches/"
+                    f"{matched_filename}"
+                ),
                 "name": predicted_actor,
-                "similarity": similarity
+                "similarity": round(
+                    float(score) * 100,
+                    2
+                )
             })
 
         return jsonify({
-            "uploaded_image": f"http://127.0.0.1:5000/static/uploads/{filename}",
+            "uploaded_image": (
+                f"{BACKEND_URL}"
+                f"/static/uploads/"
+                f"{filename}"
+            ),
             "matches": match_results
         })
 
@@ -198,5 +340,31 @@ def recognize():
             "error": str(e)
         }), 500
 
-if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000)
+
+# ============================================================
+# HEALTH CHECK
+# ============================================================
+
+@app.route("/health", methods=["GET"])
+def health():
+    return jsonify({
+        "status": "ok",
+        "backend_url": BACKEND_URL,
+        "base_dir": BASE_DIR,
+        "project_dir": PROJECT_DIR,
+        "data_dir": DATA_DIR,
+        "upload_folder": UPLOAD_FOLDER,
+        "match_folder": MATCH_FOLDER
+    })
+
+
+# ============================================================
+# RUN SERVER
+# ============================================================
+
+if __name__ == "__main__":
+    app.run(
+        host="0.0.0.0",
+        port=5000,
+        debug=False
+    )
