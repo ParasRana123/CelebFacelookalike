@@ -1,4 +1,15 @@
 venv/
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+.env
+.env.local
 static/
+backend/static/uploads/*
+backend/static/matches/*
+!backend/static/uploads/.gitkeep
+!backend/static/matches/.gitkeep
 embedding.pkl
 filenames.pkl

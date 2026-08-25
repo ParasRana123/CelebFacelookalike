@@ -1,7 +1,7 @@
 Flask
 flask-cors
 Pillow
-opencv-python
+opencv-python-headless
 mtcnn
 numpy==1.23.5
 keras-vggface
@@ -14,4 +14,3 @@ h5py
 scipy
 gdown
 gunicorn
-opencv-python-headless

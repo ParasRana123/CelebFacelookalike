@@ -29,8 +29,17 @@ FILENAMES_PATH = os.path.join(BASE_DIR, "filenames.pkl")
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 UPLOAD_FOLDER = os.path.join(STATIC_DIR, "uploads")
 MATCH_FOLDER = os.path.join(STATIC_DIR, "matches")
+BACKEND_URL = os.environ.get("BACKEND_URL", "").rstrip("/")
 
-BACKEND_URL = "http://127.0.0.1:5000"
+
+def get_base_url():
+    """Resolve backend base URL dynamically from request or environment variable."""
+    if BACKEND_URL:
+        return BACKEND_URL
+    try:
+        return request.host_url.rstrip("/")
+    except Exception:
+        return "http://127.0.0.1:5000"
 
 
 # ============================================================
@@ -99,14 +108,27 @@ def resolve_image_path(image_path):
     if not image_path:
         raise ValueError("Empty image path received.")
 
-    image_path = str(image_path).replace("\\", "/")
+    image_path_str = str(image_path).replace("\\", "/")
 
-    if os.path.isabs(image_path):
-        return os.path.normpath(image_path)
+    if os.path.isabs(image_path_str) and os.path.isfile(image_path_str):
+        return os.path.normpath(image_path_str)
 
-    return os.path.normpath(
-        os.path.join(PROJECT_DIR, image_path)
-    )
+    # Try direct join with PROJECT_DIR
+    direct_path = os.path.normpath(os.path.join(PROJECT_DIR, image_path_str))
+    if os.path.isfile(direct_path):
+        return direct_path
+
+    # Handle case mismatch between "Data" and "data" folder names on Linux
+    parts = image_path_str.split("/")
+    if len(parts) >= 2:
+        alt_data_upper = os.path.normpath(os.path.join(PROJECT_DIR, "Data", *parts[1:]))
+        if os.path.isfile(alt_data_upper):
+            return alt_data_upper
+        alt_data_lower = os.path.normpath(os.path.join(PROJECT_DIR, "data", *parts[1:]))
+        if os.path.isfile(alt_data_lower):
+            return alt_data_lower
+
+    return direct_path
 
 
 # ============================================================
@@ -313,9 +335,11 @@ def recognize():
                 " "
             )
 
+            base_url = get_base_url()
+
             match_results.append({
                 "image": (
-                    f"{BACKEND_URL}"
+                    f"{base_url}"
                     f"/static/matches/"
                     f"{matched_filename}"
                 ),
@@ -326,9 +350,10 @@ def recognize():
                 )
             })
 
+        base_url = get_base_url()
         return jsonify({
             "uploaded_image": (
-                f"{BACKEND_URL}"
+                f"{base_url}"
                 f"/static/uploads/"
                 f"{filename}"
             ),
@@ -342,14 +367,26 @@ def recognize():
 
 
 # ============================================================
-# HEALTH CHECK
+# ROOT & HEALTH CHECK ENDPOINTS
 # ============================================================
+
+@app.route("/", methods=["GET"])
+def root():
+    return jsonify({
+        "status": "online",
+        "service": "AI Face Recognition Match API",
+        "endpoints": {
+            "health": "/health",
+            "recognize": "POST /recognize"
+        }
+    })
+
 
 @app.route("/health", methods=["GET"])
 def health():
     return jsonify({
         "status": "ok",
-        "backend_url": BACKEND_URL,
+        "backend_url": get_base_url(),
         "base_dir": BASE_DIR,
         "project_dir": PROJECT_DIR,
         "data_dir": DATA_DIR,
@@ -363,8 +400,9 @@ def health():
 # ============================================================
 
 if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 5000))
     app.run(
         host="0.0.0.0",
-        port=5000,
+        port=port,
         debug=False
     )

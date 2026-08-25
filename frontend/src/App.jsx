@@ -1,6 +1,8 @@
 import { useState, useRef } from 'react'
 import axios from "axios";
 
+const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://127.0.0.1:5000").replace(/\/+$/, "");
+
 const styles = `
   @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Sans:wght@300;400;500&display=swap');
 
@@ -501,7 +503,7 @@ export default function App() {
       setLoading(true);
       setError("");
       const response = await axios.post(
-        "http://127.0.0.1:5000/recognize",
+        `${API_BASE_URL}/recognize`,
         formData,
         { headers: { "Content-Type": "multipart/form-data" } }
       );
