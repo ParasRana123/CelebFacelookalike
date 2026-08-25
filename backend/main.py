@@ -1,7 +1,57 @@
+import os
+import sys
+import types
+
+# ============================================================
+# KERAS 2.x / TENSORFLOW COMPATIBILITY SHIM FOR KERAS-VGGFACE
+# ============================================================
+# keras-vggface was developed for older Keras and imports
+# `keras.engine.topology` and internal utilities that were reorganized in TF2.
+# We register compatibility shims in sys.modules prior to importing keras_vggface.
+
+if "keras.engine.topology" not in sys.modules:
+    _topology = types.ModuleType("keras.engine.topology")
+    try:
+        from keras.utils import layer_utils as _layer_utils
+        _topology.get_source_inputs = getattr(_layer_utils, "get_source_inputs", None)
+    except Exception:
+        pass
+
+    if getattr(_topology, "get_source_inputs", None) is None:
+        try:
+            from tensorflow.keras.utils import get_source_inputs as _gsi
+            _topology.get_source_inputs = _gsi
+        except Exception:
+            _topology.get_source_inputs = lambda x, **kwargs: [x]
+
+    sys.modules["keras.engine.topology"] = _topology
+
+if "keras.utils.data_utils" not in sys.modules:
+    _data_utils = types.ModuleType("keras.utils.data_utils")
+    try:
+        from tensorflow.keras.utils import get_file as _gf
+        _data_utils.get_file = _gf
+    except Exception:
+        try:
+            from keras.utils import get_file as _gf
+            _data_utils.get_file = _gf
+        except Exception:
+            pass
+    sys.modules["keras.utils.data_utils"] = _data_utils
+
+if "keras.utils.layer_utils" not in sys.modules:
+    _layer_utils_mod = types.ModuleType("keras.utils.layer_utils")
+    try:
+        from tensorflow.keras.utils import get_source_inputs as _gsi
+        _layer_utils_mod.get_source_inputs = _gsi
+    except Exception:
+        _layer_utils_mod.get_source_inputs = lambda x, **kwargs: [x]
+    sys.modules["keras.utils.layer_utils"] = _layer_utils_mod
+
+
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from PIL import Image
-import os
 import cv2
 from mtcnn import MTCNN
 import numpy as np
