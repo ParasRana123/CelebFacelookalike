@@ -1,7 +1,10 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react';
 import axios from "axios";
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://127.0.0.1:5000").replace(/\/+$/, "");
+// Default to deployed Render backend URL if environment variable is not provided
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || "https://face-recognition-backend-qc9e.onrender.com"
+).replace(/\/+$/, "");
 
 const styles = `
   @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Sans:wght@300;400;500&display=swap');
@@ -107,26 +110,24 @@ const styles = `
     background: rgba(212, 175, 55, 0.02);
     position: relative;
     overflow: hidden;
+    display: block;
+    user-select: none;
   }
 
-  .upload-zone:hover {
+  .upload-zone:hover, .upload-zone.dragover {
     border-color: rgba(212, 175, 55, 0.6);
-    background: rgba(212, 175, 55, 0.04);
+    background: rgba(212, 175, 55, 0.05);
   }
 
   .upload-zone.has-preview {
     padding: 0;
     border-style: solid;
     border-color: rgba(212, 175, 55, 0.4);
+    cursor: default;
   }
 
-  .upload-zone input[type="file"] {
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    cursor: pointer;
-    width: 100%;
-    height: 100%;
+  .hidden-file-input {
+    display: none;
   }
 
   .upload-icon {
@@ -174,27 +175,36 @@ const styles = `
   .preview-overlay {
     position: absolute;
     inset: 0;
-    background: linear-gradient(to top, rgba(10,10,10,0.8) 0%, transparent 50%);
+    background: linear-gradient(to top, rgba(10,10,10,0.85) 0%, transparent 50%);
     display: flex;
     align-items: flex-end;
+    justify-content: center;
     padding: 20px 24px;
+    gap: 12px;
   }
 
-  .preview-change {
+  .btn-action-ghost {
     font-size: 12px;
     font-weight: 500;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     color: #d4af37;
-    background: rgba(10,10,10,0.7);
-    border: 1px solid rgba(212, 175, 55, 0.3);
-    padding: 8px 16px;
+    background: rgba(10,10,10,0.8);
+    border: 1px solid rgba(212, 175, 55, 0.35);
+    padding: 8px 18px;
     border-radius: 100px;
     cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .btn-action-ghost:hover {
+    background: rgba(212, 175, 55, 0.15);
+    border-color: #d4af37;
+    transform: translateY(-1px);
   }
 
   .action-row {
-    margin-top: 20px;
+    margin-top: 24px;
     display: flex;
     justify-content: center;
   }
@@ -216,12 +226,12 @@ const styles = `
     overflow: hidden;
   }
 
-  .btn-find:hover {
+  .btn-find:hover:not(:disabled) {
     transform: translateY(-2px);
     box-shadow: 0 12px 40px rgba(212, 175, 55, 0.35);
   }
 
-  .btn-find:active {
+  .btn-find:active:not(:disabled) {
     transform: translateY(0);
   }
 
@@ -233,7 +243,7 @@ const styles = `
 
   .loading-state {
     text-align: center;
-    padding: 56px 0;
+    padding: 48px 0;
   }
 
   .loading-dots {
@@ -241,7 +251,7 @@ const styles = `
     align-items: center;
     justify-content: center;
     gap: 8px;
-    margin-bottom: 20px;
+    margin-bottom: 16px;
   }
 
   .loading-dots span {
@@ -264,18 +274,28 @@ const styles = `
     font-family: 'Playfair Display', serif;
     font-size: 18px;
     font-style: italic;
-    color: rgba(240, 234, 214, 0.6);
+    color: rgba(240, 234, 214, 0.8);
+    margin-bottom: 8px;
+  }
+
+  .cold-start-tip {
+    font-size: 12px;
+    color: rgba(212, 175, 55, 0.7);
+    max-width: 400px;
+    margin: 0 auto;
+    line-height: 1.4;
   }
 
   .error-banner {
     background: rgba(180, 40, 40, 0.12);
-    border: 1px solid rgba(180, 40, 40, 0.3);
+    border: 1px solid rgba(180, 40, 40, 0.35);
     border-radius: 12px;
-    padding: 14px 20px;
-    margin-top: 20px;
+    padding: 16px 20px;
+    margin-top: 24px;
     font-size: 14px;
     color: #f08080;
     text-align: center;
+    line-height: 1.5;
   }
 
   .results-section {
@@ -285,7 +305,7 @@ const styles = `
   .results-header {
     display: flex;
     align-items: baseline;
-    gap: 16px;
+    justify-content: space-between;
     margin-bottom: 32px;
     padding-bottom: 20px;
     border-bottom: 1px solid rgba(212, 175, 55, 0.12);
@@ -308,8 +328,8 @@ const styles = `
 
   .results-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-    gap: 16px;
+    grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+    gap: 18px;
   }
 
   .celeb-card {
@@ -349,6 +369,9 @@ const styles = `
     padding-top: 130%;
     background: rgba(255, 255, 255, 0.04);
     overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .celeb-img-wrap img {
@@ -362,6 +385,18 @@ const styles = `
 
   .celeb-card:hover .celeb-img-wrap img {
     transform: scale(1.05);
+  }
+
+  .celeb-img-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(30, 30, 30, 0.9);
+    color: #d4af37;
+    font-size: 32px;
+    font-family: 'Playfair Display', serif;
   }
 
   .rank-badge {
@@ -386,12 +421,12 @@ const styles = `
   }
 
   .rank-badge.silver {
-    background: rgba(200, 200, 200, 0.85);
+    background: rgba(200, 200, 200, 0.9);
     color: #1a1a1a;
   }
 
   .rank-badge.bronze {
-    background: rgba(180, 100, 40, 0.85);
+    background: rgba(180, 100, 40, 0.9);
     color: #fff;
   }
 
@@ -425,7 +460,7 @@ const styles = `
 
   .similarity-bar-bg {
     flex: 1;
-    height: 3px;
+    height: 4px;
     background: rgba(255,255,255,0.08);
     border-radius: 2px;
     overflow: hidden;
@@ -442,7 +477,7 @@ const styles = `
     font-size: 12px;
     font-weight: 500;
     color: #d4af37;
-    min-width: 34px;
+    min-width: 36px;
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
@@ -450,7 +485,7 @@ const styles = `
   .best-match-tag {
     display: inline-block;
     font-size: 10px;
-    font-weight: 500;
+    font-weight: 600;
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: #0a0a0a;
@@ -478,42 +513,113 @@ export default function App() {
   const [image, setImage] = useState(null);
   const [preview, setPreview] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [loadingSeconds, setLoadingSeconds] = useState(0);
   const [results, setResults] = useState([]);
   const [error, setError] = useState("");
-  const inputRef = useRef(null);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [failedImages, setFailedImages] = useState({});
+  const fileInputRef = useRef(null);
+
+  // Timer for feedback during cold starts
+  useEffect(() => {
+    let timer;
+    if (loading) {
+      setLoadingSeconds(0);
+      timer = setInterval(() => {
+        setLoadingSeconds((s) => s + 1);
+      }, 1000);
+    }
+    return () => clearInterval(timer);
+  }, [loading]);
+
+  const selectFile = (file) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setError("Please select a valid image file (PNG, JPG, JPEG, WEBP).");
+      return;
+    }
+    setImage(file);
+    setPreview(URL.createObjectURL(file));
+    setResults([]);
+    setError("");
+    setFailedImages({});
+  };
 
   const handleImageChange = (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (file) {
-      setImage(file);
-      setPreview(URL.createObjectURL(file));
-      setResults([]);
-      setError("");
+      selectFile(file);
+    }
+    // Reset file input value so selecting the same file again triggers onChange
+    if (e.target) e.target.value = '';
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(true);
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      selectFile(file);
     }
   };
 
   const handleOnSubmit = async () => {
     if (!image) {
-      alert("Please upload an image first.");
+      setError("Please upload an image first.");
       return;
     }
+
     const formData = new FormData();
     formData.append("image", image);
+
     try {
       setLoading(true);
       setError("");
+      setResults([]);
+
       const response = await axios.post(
         `${API_BASE_URL}/recognize`,
         formData,
-        { headers: { "Content-Type": "multipart/form-data" } }
+        {
+          headers: { "Content-Type": "multipart/form-data" },
+          timeout: 120000 // 120s timeout to allow for free tier wake up
+        }
       );
-      setResults(response.data.matches);
+
+      if (response.data && response.data.matches) {
+        setResults(response.data.matches);
+      } else {
+        setError("No match results received. Please try another image.");
+      }
     } catch (e) {
-      console.error(e);
-      setError(e.response?.data?.error || "Something went wrong. Please try again.");
+      console.error("Recognition error:", e);
+      if (e.code === "ECONNABORTED" || e.message?.includes("timeout")) {
+        setError("The server took too long to respond. The free tier instance might be waking up; please try again in a few seconds.");
+      } else if (e.response?.data?.error) {
+        setError(e.response.data.error);
+      } else {
+        setError("Unable to connect to the recognition service. Please check your connection and try again.");
+      }
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleImageError = (index) => {
+    setFailedImages((prev) => ({ ...prev, [index]: true }));
   };
 
   return (
@@ -535,42 +641,62 @@ export default function App() {
             </p>
           </header>
 
+          {/* Hidden File Input */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden-file-input"
+            onChange={handleImageChange}
+          />
+
           {/* Upload Zone */}
           <div
-            className={`upload-zone ${preview ? 'has-preview' : ''}`}
-            onClick={!preview ? () => inputRef.current?.click() : undefined}
+            className={`upload-zone ${preview ? 'has-preview' : ''} ${isDragOver ? 'dragover' : ''}`}
+            onClick={!preview ? () => fileInputRef.current?.click() : undefined}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
           >
             {!preview ? (
               <>
-                <input
-                  ref={inputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageChange}
-                />
                 <div className="upload-icon">📷</div>
-                <p className="upload-label">Drop your photo here</p>
-                <p className="upload-hint">PNG, JPG or WEBP · Best results with a clear frontal portrait</p>
+                <p className="upload-label">Drop your photo here or click to browse</p>
+                <p className="upload-hint">PNG, JPG, JPEG or WEBP · Clear frontal portrait works best</p>
               </>
             ) : (
               <div className="preview-wrapper">
                 <img src={preview} alt="Your uploaded photo" />
                 <div className="preview-overlay">
-                  <label className="preview-change">
-                    Change photo
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleImageChange}
-                      style={{ position: 'absolute', opacity: 0, inset: 0, cursor: 'pointer' }}
-                    />
-                  </label>
+                  <button
+                    type="button"
+                    className="btn-action-ghost"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      fileInputRef.current?.click();
+                    }}
+                  >
+                    Change Photo
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-action-ghost"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setImage(null);
+                      setPreview(null);
+                      setResults([]);
+                      setError("");
+                    }}
+                  >
+                    Remove
+                  </button>
                 </div>
               </div>
             )}
           </div>
 
-          {/* Error */}
+          {/* Error Banner */}
           {error && <div className="error-banner">{error}</div>}
 
           {/* CTA */}
@@ -580,7 +706,7 @@ export default function App() {
               onClick={handleOnSubmit}
               disabled={!image || loading}
             >
-              {loading ? 'Analyzing…' : 'Find My Celebrity Twin →'}
+              {loading ? 'Analyzing Facial Features…' : 'Find My Celebrity Twin →'}
             </button>
           </div>
 
@@ -590,7 +716,16 @@ export default function App() {
               <div className="loading-dots">
                 <span /><span /><span />
               </div>
-              <p className="loading-text">Scanning facial features…</p>
+              <p className="loading-text">
+                {loadingSeconds > 6
+                  ? "Contacting AI Model (waking up server instance)…"
+                  : "Scanning and matching facial features…"}
+              </p>
+              {loadingSeconds > 6 && (
+                <p className="cold-start-tip">
+                  Render free tier instances spin down after inactivity. The first request may take up to 30-45 seconds to warm up.
+                </p>
+              )}
             </div>
           )}
 
@@ -608,14 +743,25 @@ export default function App() {
                     className={`celeb-card ${index === 0 ? 'rank-1' : ''}`}
                   >
                     <div className="celeb-img-wrap">
-                      <img src={item.image} alt={item.name} />
+                      {!failedImages[index] ? (
+                        <img
+                          src={item.image}
+                          alt={item.name}
+                          onError={() => handleImageError(index)}
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="celeb-img-placeholder">
+                          {item.name ? item.name.charAt(0).toUpperCase() : "★"}
+                        </div>
+                      )}
                       <div className={`rank-badge ${rankBadgeClass(index)}`}>
                         #{index + 1}
                       </div>
                     </div>
                     <div className="celeb-info">
                       {index === 0 && <span className="best-match-tag">Best match</span>}
-                      <p className="celeb-name">{item.name}</p>
+                      <p className="celeb-name" title={item.name}>{item.name}</p>
                       <div className="similarity-row">
                         <div className="similarity-bar-bg">
                           <div
@@ -636,4 +782,4 @@ export default function App() {
       </div>
     </>
   );
-}
+}
