@@ -103,23 +103,24 @@ def get_base_url():
 # DOWNLOAD REQUIRED EMBEDDING / FILENAME FILES IF MISSING
 # ============================================================
 
-if not os.path.exists(EMBEDDING_PATH):
-    print("Downloading embedding.pkl...")
-    gdown.download(
-        "https://drive.google.com/uc?id=1YAR1DOUCF7BTkhrrDjRbWRVgDXJdg5AB",
-        EMBEDDING_PATH,
-        quiet=False,
-        fuzzy=True
-    )
+def download_from_gdrive(file_id, dest_path):
+    """Download file from Google Drive if missing, compatible across gdown versions."""
+    if os.path.exists(dest_path) and os.path.getsize(dest_path) > 1000:
+        return
+    print(f"Downloading {os.path.basename(dest_path)} from Google Drive...")
+    url = f"https://drive.google.com/uc?id={file_id}"
+    try:
+        gdown.download(id=file_id, output=dest_path, quiet=False)
+    except Exception:
+        try:
+            gdown.download(url=url, output=dest_path, quiet=False)
+        except Exception as e:
+            print(f"Warning: Failed to download {dest_path}: {e}")
 
-if not os.path.exists(FILENAMES_PATH):
-    print("Downloading filenames.pkl...")
-    gdown.download(
-        "https://drive.google.com/uc?id=1SyTGMYqfWm5eKKIoLBO9kfDNCUh__U4v",
-        FILENAMES_PATH,
-        quiet=False,
-        fuzzy=True
-    )
+
+download_from_gdrive("1YAR1DOUCF7BTkhrrDjRbWRVgDXJdg5AB", EMBEDDING_PATH)
+download_from_gdrive("1SyTGMYqfWm5eKKIoLBO9kfDNCUh__U4v", FILENAMES_PATH)
+
 
 
 # ============================================================
