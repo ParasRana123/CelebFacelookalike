@@ -3,4 +3,6 @@ __pycache__/
 static/uploads/
 static/matches/
 embedding.pkl
-filenames.pkl   
+filenames.pkl
+*.npy
+normalized_embeddings.npy

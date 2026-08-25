@@ -13,3 +13,5 @@ backend/static/matches/*
 !backend/static/matches/.gitkeep
 embedding.pkl
 filenames.pkl
+*.npy
+normalized_embeddings.npy

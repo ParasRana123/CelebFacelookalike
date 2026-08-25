@@ -73,6 +73,7 @@ if not os.path.exists(DATA_DIR):
 
 EMBEDDING_PATH = os.path.join(BASE_DIR, "embedding.pkl")
 FILENAMES_PATH = os.path.join(BASE_DIR, "filenames.pkl")
+NORMALIZED_NPY = os.path.join(BASE_DIR, "normalized_embeddings.npy")
 
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 UPLOAD_FOLDER = os.path.join(STATIC_DIR, "uploads")
@@ -100,7 +101,7 @@ def get_base_url():
 
 
 # ============================================================
-# DOWNLOAD REQUIRED EMBEDDING / FILENAME FILES IF MISSING
+# ENSURE REQUIRED FILES ARE PRESENT (FALLBACK IF NOT RUN IN BUILD)
 # ============================================================
 
 def download_from_gdrive(file_id, dest_path):
@@ -118,9 +119,10 @@ def download_from_gdrive(file_id, dest_path):
             print(f"Warning: Failed to download {dest_path}: {e}")
 
 
-download_from_gdrive("1YAR1DOUCF7BTkhrrDjRbWRVgDXJdg5AB", EMBEDDING_PATH)
+# If build step didn't run download_data.py, ensure files exist
+if not os.path.exists(NORMALIZED_NPY):
+    download_from_gdrive("1YAR1DOUCF7BTkhrrDjRbWRVgDXJdg5AB", EMBEDDING_PATH)
 download_from_gdrive("1SyTGMYqfWm5eKKIoLBO9kfDNCUh__U4v", FILENAMES_PATH)
-
 
 
 # ============================================================
@@ -169,7 +171,7 @@ def handle_exception(e):
 
 
 # ============================================================
-# LOAD MODELS AND PRE-NORMALIZED EMBEDDINGS
+# LOAD MODELS AND MEMORY-MAPPED EMBEDDINGS (ULTRA-LOW RAM)
 # ============================================================
 
 print("Initializing MTCNN detector...")
@@ -193,18 +195,26 @@ model = VGGFace(
 )
 
 print("Loading embeddings and filenames...")
-with open(EMBEDDING_PATH, "rb") as f:
-    raw_features = pickle.load(f)
-
 with open(FILENAMES_PATH, "rb") as f:
     filenames = pickle.load(f)
 
-# Pre-convert and pre-normalize feature matrix once at startup for ultra-fast dot products
-feature_matrix = np.array(raw_features, dtype=np.float32)
-feature_norms = np.linalg.norm(feature_matrix, axis=1, keepdims=True)
-feature_norms[feature_norms == 0] = 1.0
-normalized_features = feature_matrix / feature_norms
-print(f"Loaded and normalized {normalized_features.shape[0]} celebrity embeddings.")
+# Use memory-mapped numpy matrix if available (0 MB RAM overhead)
+if os.path.exists(NORMALIZED_NPY) and os.path.getsize(NORMALIZED_NPY) > 1000:
+    normalized_features = np.load(NORMALIZED_NPY, mmap_mode="r")
+    print(f"Memory-mapped {normalized_features.shape[0]} celebrity embeddings from disk.")
+else:
+    with open(EMBEDDING_PATH, "rb") as f:
+        raw_features = pickle.load(f)
+    matrix = np.array(raw_features, dtype=np.float32)
+    del raw_features
+    norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+    norms[norms == 0] = 1.0
+    matrix /= norms
+    np.save(NORMALIZED_NPY, matrix)
+    normalized_features = np.load(NORMALIZED_NPY, mmap_mode="r")
+    del matrix
+    print(f"Built and memory-mapped {normalized_features.shape[0]} embeddings.")
+
 
 
 # ============================================================
