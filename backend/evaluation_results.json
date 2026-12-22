@@ -1,0 +1,145 @@
+{
+  "model": {
+    "backbone": "VGGFace (ResNet50, include_top=False, global average pooling)",
+    "parameters": 23561152,
+    "embedding_dim": 2048,
+    "detector": "MTCNN (with Haar Cascade & center-crop fallbacks)",
+    "similarity_metric": "Cosine Similarity on L2-normalized float32 embeddings"
+  },
+  "dataset": {
+    "total_images": 14713,
+    "embedding_dim": 2048,
+    "embedding_dtype": "float32",
+    "num_identities": 126,
+    "images_per_identity_min": 43,
+    "images_per_identity_max": 661,
+    "images_per_identity_mean": 116.77,
+    "images_per_identity_median": 93.5,
+    "nan_count": 0,
+    "inf_count": 0,
+    "normalized_npy_size_mb": 114.95,
+    "embedding_pkl_size_mb": 115.76,
+    "filenames_pkl_size_mb": 0.7
+  },
+  "identification_loo": {
+    "queries_evaluated": 14713,
+    "queries_with_near_duplicate": null,
+    "elapsed_sec": 23.47,
+    "rank1_accuracy_pct": 85.06,
+    "rank3_image_accuracy_pct": 89.05,
+    "rank5_image_accuracy_pct": 91.02,
+    "rank10_image_accuracy_pct": 93.85,
+    "rank3_unique_identity_pct": 90.18,
+    "rank5_unique_identity_pct": 93.08,
+    "rank10_unique_identity_pct": 96.35,
+    "mrr_image": 0.8785,
+    "mrr_unique_identity": 0.8864,
+    "mAP": 0.5611,
+    "macro_rank1_pct": 90.14,
+    "macro_rank5_unique_pct": 94.97,
+    "macro_mrr_unique": 0.9236,
+    "macro_mAP": 0.6945,
+    "near_duplicate_pairs_ge_0_9999": 1041
+  },
+  "identification_loo_deduped": {
+    "queries_evaluated": 14713,
+    "queries_with_near_duplicate": 1358,
+    "elapsed_sec": 42.97,
+    "rank1_accuracy_pct": 82.02,
+    "rank3_image_accuracy_pct": 86.82,
+    "rank5_image_accuracy_pct": 89.2,
+    "rank10_image_accuracy_pct": 92.71,
+    "rank3_unique_identity_pct": 88.25,
+    "rank5_unique_identity_pct": 91.73,
+    "rank10_unique_identity_pct": 95.81,
+    "mrr_image": 0.8541,
+    "mrr_unique_identity": 0.8636,
+    "mAP": 0.5607,
+    "macro_rank1_pct": 89.19,
+    "macro_rank5_unique_pct": 94.52,
+    "macro_mrr_unique": 0.9163,
+    "macro_mAP": 0.6944
+  },
+  "classification_nearest_centroid_5fold": {
+    "folds": 5,
+    "top1_accuracy_pct": {
+      "mean": 74.55,
+      "std": 0.53
+    },
+    "top5_accuracy_pct": {
+      "mean": 87.96,
+      "std": 0.41
+    },
+    "macro_precision": {
+      "mean": 0.8613,
+      "std": 0.0051
+    },
+    "macro_recall": {
+      "mean": 0.8698,
+      "std": 0.0038
+    },
+    "macro_f1": {
+      "mean": 0.854,
+      "std": 0.0047
+    },
+    "weighted_f1": {
+      "mean": 0.7573,
+      "std": 0.0057
+    }
+  },
+  "verification": {
+    "genuine_pairs": 50000,
+    "impostor_pairs": 50000,
+    "sampling": "class-balanced genuine pairs, random cross-identity impostor pairs (seed=42)",
+    "roc_auc": 0.9217,
+    "eer_pct": 13.24,
+    "eer_threshold": 0.3695,
+    "accuracy_at_eer_pct": 86.76,
+    "precision_at_eer": 0.8676,
+    "recall_at_eer": 0.8676,
+    "f1_at_eer": 0.8676,
+    "best_accuracy_pct": 88.21,
+    "best_accuracy_threshold": 0.4298,
+    "tar_at_far_5pct": 80.98,
+    "tar_at_far_1pct": 58.69,
+    "tar_at_far_0_1pct": 8.23,
+    "genuine_cos_sim_mean": 0.5763,
+    "genuine_cos_sim_std": 0.1757,
+    "impostor_cos_sim_mean": 0.232,
+    "impostor_cos_sim_std": 0.1257,
+    "d_prime_separability": 2.254,
+    "genuine_near_dup_rate_ge_0_9999_pct": 0.02
+  },
+  "system_benchmarks": {
+    "pickle_load_ms": 487.4,
+    "pickle_peak_ram_mb": 121.87,
+    "mmap_load_ms": 2.3,
+    "mmap_initial_load_ms": 3.72,
+    "mmap_reopen_ms": 2.3,
+    "mmap_peak_ram_overhead_mb": 0.0334,
+    "load_speedup_x": 211.5,
+    "vectorized_search_mean_ms": 6.8,
+    "vectorized_search_p50_ms": 6.798,
+    "vectorized_search_p95_ms": 7.453,
+    "vectorized_search_p99_ms": 7.749,
+    "vectorized_dot_only_mean_ms": 5.142,
+    "vectorized_qps": 147.1,
+    "naive_sklearn_loop_mean_ms": 5745.12,
+    "search_speedup_vs_naive_x": 844.9
+  },
+  "live_pipeline_benchmark": {
+    "samples_tested": 29,
+    "mtcnn_detection_rate_pct": 100.0,
+    "mtcnn_detect_mean_ms": 167.6,
+    "vggface_embed_and_search_mean_ms": 357.0,
+    "end_to_end_mean_ms": 531.5,
+    "end_to_end_p50_ms": 461.3,
+    "end_to_end_p95_ms": 970.3
+  },
+  "per_class_diagnostics": {
+    "median_class_centroid_accuracy_pct": 97.91,
+    "classes_ge_90pct_centroid_acc": 100,
+    "total_classes": 126,
+    "note": "Several large web-scraped folders contain noisy/unfiltered images, lowering micro averages relative to macro averages."
+  }
+}
